@@ -39,6 +39,10 @@ var BUILTINS=[{id:'3dmax',title:"3D моделирование и CAD систе
 var app=document.getElementById('app'),S={},USER=[];
 try{USER=JSON.parse(localStorage.getItem('tests_v1')||'[]')}catch(e){USER=[]}
 function save(){try{localStorage.setItem('tests_v1',JSON.stringify(USER))}catch(e){}}
+function seenAll(){try{return JSON.parse(localStorage.getItem('seen_v1')||'{}')}catch(e){return{}}}
+function seenOf(t){return (seenAll()[t.id]||[]).filter(function(i){return i<t.questions.length})}
+function setSeen(t,a){var s=seenAll();s[t.id]=a;try{localStorage.setItem('seen_v1',JSON.stringify(s))}catch(e){}}
+function markSeen(t,i){var a=seenOf(t);if(a.indexOf(i)<0){a.push(i);setSeen(t,a)}}
 function all(){return BUILTINS.concat(USER)}
 function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -49,17 +53,22 @@ function home(){
   all().forEach(function(t,i){
     var n=Math.min(t.count,t.questions.length);
     h+='<div class="card"><h2>'+esc(t.title)+'</h2><p class="s">'+(t.sub?esc(t.sub)+' · ':'')+'в базе: '+t.questions.length+' · в попытке: '+n+' случайных</p>'+
-    '<button class="pri full" data-s="'+i+'">Запустить тест</button>'+(t.builtin?'':'<button class="link" data-d="'+i+'">Удалить тест</button>')+'</div>';
+    (function(){var sc=seenOf(t).length,tot=t.questions.length;return '<div class="bar" style="margin:10px 0 4px"><i style="width:'+(sc/tot*100)+'%"></i></div><p class="s">Пройдено: '+sc+' из '+tot+(sc>=tot?' — всё пройдено, дальше начнётся новый круг':'')+'</p>'})()+
+'<button class="pri full" data-s="'+i+'">Запустить тест</button><div class="row" style="margin-top:4px"><button class="link" data-r="'+i+'">Сбросить прогресс</button>'+(t.builtin?'':'<button class="link" data-d="'+i+'">Удалить тест</button>')+'</div></div>';
   });
   h+='<button class="full" id="up">＋ Загрузить новый тест</button>';
   app.innerHTML=h;
   app.querySelectorAll('[data-s]').forEach(function(b){b.onclick=function(){start(all()[+b.dataset.s])}});
   app.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){if(confirm('Удалить этот тест?')){USER.splice(+b.dataset.d-BUILTINS.length,1);save();home()}}});
+  app.querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){if(confirm('Сбросить прогресс по этому тесту?')){setSeen(all()[+b.dataset.r],[]);home()}}});
   $('up').onclick=upload;
 }
 function start(t){
   var n=Math.min(t.count,t.questions.length);
-  S={t:t,ids:shuffle(t.questions.map(function(_,i){return i})).slice(0,n),i:0,ok:0,wrong:[]};
+  var every=t.questions.map(function(_,i){return i}),sn=seenOf(t),un=every.filter(function(i){return sn.indexOf(i)<0}),ids,round=false;
+  if(un.length>=n)ids=shuffle(un).slice(0,n);
+  else{round=true;var rest=shuffle(every.filter(function(i){return un.indexOf(i)<0}));ids=shuffle(un.concat(rest.slice(0,n-un.length)));setSeen(t,[])}
+  S={t:t,ids:ids,i:0,ok:0,wrong:[],round:round};
   show();
 }
 function show(){
@@ -76,13 +85,14 @@ function pick(k){
   var q=S.t.questions[S.ids[S.i]];
   app.querySelectorAll('.opt').forEach(function(b){var j=+b.dataset.k;b.disabled=true;if(j===q.answer)b.classList.add('ok');else if(j===k)b.classList.add('bad')});
   if(k===q.answer)S.ok++;else S.wrong.push({q:q.q,p:q.options[k],c:q.options[q.answer]});
+  markSeen(S.t,S.ids[S.i]);
   var last=S.i===S.ids.length-1;
   $('n').innerHTML='<button class="pri full">'+(last?'Показать результат':'Далее')+'</button>';
   $('n').firstChild.onclick=function(){if(last)result();else{S.i++;show()}};
 }
 function result(){
   var n=S.ids.length,p=Math.round(S.ok/n*100);
-  var h='<h1>Результат</h1><div class="card"><div class="big">'+p+'%</div>Верно: <b>'+S.ok+'</b> из '+n+' · ошибок: <b>'+S.wrong.length+'</b></div>';
+  var h='<h1>Результат</h1><div class="card"><div class="big">'+p+'%</div>Верно: <b>'+S.ok+'</b> из '+n+' · ошибок: <b>'+S.wrong.length+'</b><br><span class="s">Пройдено вопросов в базе: '+seenOf(S.t).length+' из '+S.t.questions.length+(S.round?' · начался новый круг: часть вопросов повторилась':'')+'</span></div>';
   if(S.wrong.length){h+='<div class="card"><h2>Работа над ошибками</h2>';S.wrong.forEach(function(w){h+='<div class="wr">'+esc(w.q)+'<br>Ваш ответ: <u>'+esc(w.p)+'</u><br>Верно: <b>'+esc(w.c)+'</b></div>'});h+='</div>'}
   h+='<div class="row"><button class="pri" id="again">Пройти ещё раз</button><button id="hm">К тестам</button></div>';
   app.innerHTML=h;$('again').onclick=function(){start(S.t)};$('hm').onclick=home;
