@@ -28,6 +28,10 @@ pre{overflow-x:auto;background:var(--bg);padding:10px;border-radius:10px;font-si
 .big{font-size:40px;font-weight:700;margin:4px 0}
 .wr{border-top:1px solid var(--bd);padding-top:10px;margin-top:10px;font-size:14px}.wr b{color:var(--ok)}.wr u{color:var(--bad);text-decoration:none}
 .chip{padding:8px 0}.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px;max-height:136px;overflow:auto;position:relative;margin-bottom:12px;padding:2px}
+.cell{padding:7px 0;border-radius:8px;font-size:13px}.cell.cur{outline:2px solid var(--pri);outline-offset:1px}
+.cell.ok{background:var(--okbg);border-color:var(--ok)}.cell.bad{background:var(--badbg);border-color:var(--bad)}
+.leg{font-size:12px;color:var(--mut);margin:-4px 0 10px}
 .link{background:none;border:none;color:var(--mut);padding:4px 0;font-size:13px;text-align:left}
 </style>
 </head>
@@ -50,7 +54,7 @@ function setW(t,a){var s=wAll();s[t.id]=a;try{localStorage.setItem('wrong_v1',JS
 function sizeOf(t){try{return JSON.parse(localStorage.getItem('size_v1')||'{}')[t.id]||t.count}catch(e){return t.count}}
 function setSize(t,v){var s={};try{s=JSON.parse(localStorage.getItem('size_v1')||'{}')}catch(e){}s[t.id]=v;try{localStorage.setItem('size_v1',JSON.stringify(s))}catch(e){}}
 function nOf(t){var v=sizeOf(t);return v==='all'?t.questions.length:Math.min(v,t.questions.length)}
-function review(t){var ids=shuffle(wOf(t));if(!ids.length)return;S={t:t,ids:ids,i:0,ok:0,wrong:[],round:false,review:true};show()}
+function review(t){var ids=shuffle(wOf(t));if(!ids.length)return;newS(t,ids,{review:true});show()}
 function all(){return BUILTINS.concat(USER)}
 function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -74,40 +78,46 @@ function home(){
   app.querySelectorAll('[data-w]').forEach(function(b){b.onclick=function(){review(all()[+b.dataset.w])}});
   $('up').onclick=upload;
 }
+function newS(t,ids,o){S={t:t,ids:ids,i:0,ans:ids.map(function(){return null}),ord:ids.map(function(){return null}),round:false,review:false};for(var k in o)S[k]=o[k]}
 function start(t){
   var n=nOf(t);
   var every=t.questions.map(function(_,i){return i}),sn=seenOf(t),un=every.filter(function(i){return sn.indexOf(i)<0}),ids,round=false;
   if(un.length>=n)ids=shuffle(un).slice(0,n);
   else{round=n<every.length;var rest=shuffle(every.filter(function(i){return un.indexOf(i)<0}));ids=shuffle(un.concat(rest.slice(0,n-un.length)));setSeen(t,[])}
-  S={t:t,ids:ids,i:0,ok:0,wrong:[],round:round};
-  show();
+  newS(t,ids,{round:round});show();
 }
+function counts(){var ok=0,bad=0;S.ans.forEach(function(a,p){if(a!==null){if(a===S.t.questions[S.ids[p]].answer)ok++;else bad++}});return{ok:ok,bad:bad,left:S.ids.length-ok-bad}}
 function show(){
-  var q=S.t.questions[S.ids[S.i]],ord=shuffle(q.options.map(function(_,i){return i}));
-  S.ord=ord;
-  var h='<div class="top"><button id="x">← К тестам</button><span>'+(S.i+1)+' / '+S.ids.length+' · верно: '+S.ok+'</span></div><div class="bar"><i style="width:'+(S.i/S.ids.length*100)+'%"></i></div><div class="card"><b>'+esc(q.q)+'</b>';
-  ord.forEach(function(k){h+='<button class="opt" data-k="'+k+'">'+esc(q.options[k])+'</button>'});
-  h+='</div><div id="n"></div>';
+  var p=S.i,q=S.t.questions[S.ids[p]],a=S.ans[p],c=counts();
+  if(!S.ord[p])S.ord[p]=shuffle(q.options.map(function(_,i){return i}));
+  var h='<div class="top"><button id="x">← К тестам</button><span>Верно '+c.ok+' · ошибок '+c.bad+' · осталось '+c.left+'</span></div><div class="grid" id="g">';
+  S.ids.forEach(function(id,j){var r=S.ans[j],cl='cell';if(j===p)cl+=' cur';if(r!==null)cl+=r===S.t.questions[id].answer?' ok':' bad';h+='<button class="'+cl+'" data-p="'+j+'">'+(j+1)+'</button>'});
+  h+='</div><div class="leg">Зелёные — верно, красные — ошибка, серые — ещё не отвечено. Нажмите на номер, чтобы перейти.</div><div class="card"><p class="s" style="margin:0 0 6px">Вопрос '+(p+1)+' из '+S.ids.length+'</p><b>'+esc(q.q)+'</b>';
+  S.ord[p].forEach(function(k){var cl='opt';if(a!==null){if(k===q.answer)cl+=' ok';else if(k===a)cl+=' bad'}h+='<button class="'+cl+'" data-k="'+k+'"'+(a!==null?' disabled':'')+'>'+esc(q.options[k])+'</button>'});
+  h+='</div><div class="row"><button id="pv"'+(p===0?' disabled':'')+'>← Назад</button><button id="nx"'+(p===S.ids.length-1?' disabled':'')+'>Вперёд →</button></div><button class="pri full" id="fin" style="margin-top:8px">Завершить тест</button>';
   app.innerHTML=h;
-  $('x').onclick=function(){if(confirm('Прервать тест?'))home()};
+  var g=$('g'),cur=g.querySelector('.cur');g.scrollTop=cur.offsetTop-g.clientHeight/2+cur.offsetHeight/2;
+  $('x').onclick=function(){if(confirm('Выйти из теста? Отвеченные вопросы сохранятся в прогрессе.'))home()};
+  g.querySelectorAll('.cell').forEach(function(b){b.onclick=function(){S.i=+b.dataset.p;show()}});
   app.querySelectorAll('.opt').forEach(function(b){b.onclick=function(){pick(+b.dataset.k)}});
+  $('pv').onclick=function(){S.i--;show()};$('nx').onclick=function(){S.i++;show()};
+  $('fin').onclick=function(){var l=counts().left;if(!l||confirm('Без ответа осталось: '+l+'. Завершить тест?'))result()};
 }
 function pick(k){
-  var q=S.t.questions[S.ids[S.i]];
-  app.querySelectorAll('.opt').forEach(function(b){var j=+b.dataset.k;b.disabled=true;if(j===q.answer)b.classList.add('ok');else if(j===k)b.classList.add('bad')});
-  if(k===q.answer)S.ok++;else S.wrong.push({q:q.q,p:q.options[k],c:q.options[q.answer]});
-  var wi=S.ids[S.i],wa=wOf(S.t);
-  if(k===q.answer){var p=wa.indexOf(wi);if(p>=0){wa.splice(p,1);setW(S.t,wa)}}else if(wa.indexOf(wi)<0){wa.push(wi);setW(S.t,wa)}
-  if(!S.review)markSeen(S.t,S.ids[S.i]);
-  var last=S.i===S.ids.length-1;
-  $('n').innerHTML='<button class="pri full">'+(last?'Показать результат':'Далее')+'</button>';
-  $('n').firstChild.onclick=function(){if(last)result();else{S.i++;show()}};
+  var p=S.i,q=S.t.questions[S.ids[p]];if(S.ans[p]!==null)return;
+  S.ans[p]=k;
+  var wi=S.ids[p],wa=wOf(S.t);
+  if(k===q.answer){var x=wa.indexOf(wi);if(x>=0){wa.splice(x,1);setW(S.t,wa)}}else if(wa.indexOf(wi)<0){wa.push(wi);setW(S.t,wa)}
+  if(!S.review)markSeen(S.t,wi);
+  show();
 }
 function result(){
-  var n=S.ids.length,p=Math.round(S.ok/n*100);
-  var h='<h1>'+(S.review?'Работа над ошибками':'Результат')+'</h1><div class="card"><div class="big">'+p+'%</div>Верно: <b>'+S.ok+'</b> из '+n+' · ошибок: <b>'+S.wrong.length+'</b><br><span class="s">Пройдено вопросов в базе: '+seenOf(S.t).length+' из '+S.t.questions.length+(S.round?' · начался новый круг: часть вопросов повторилась':'')+'</span></div>';
-  if(S.wrong.length){h+='<div class="card"><h2>Работа над ошибками</h2>';S.wrong.forEach(function(w){h+='<div class="wr">'+esc(w.q)+'<br>Ваш ответ: <u>'+esc(w.p)+'</u><br>Верно: <b>'+esc(w.c)+'</b></div>'});h+='</div>'}
-  var rw=wOf(S.t).length;if(rw)h+='<button class="full" id="rv" style="margin-bottom:8px">Работа над ошибками ('+rw+')</button>';h+='<div class="row"><button class="pri" id="again">Пройти ещё раз</button><button id="hm">К тестам</button></div>';
+  var c=counts(),done=c.ok+c.bad,p=done?Math.round(c.ok/done*100):0;
+  var h='<h1>'+(S.review?'Работа над ошибками':'Результат')+'</h1><div class="card"><div class="big">'+p+'%</div>Верно: <b>'+c.ok+'</b> из '+done+' отвеченных · ошибок: <b>'+c.bad+'</b>'+(c.left?' · без ответа: <b>'+c.left+'</b>':'')+'<br><span class="s">Пройдено вопросов в базе: '+seenOf(S.t).length+' из '+S.t.questions.length+(S.round?' · начался новый круг: часть вопросов повторилась':'')+'</span></div>';
+  var ws=[];S.ans.forEach(function(a,j){var q=S.t.questions[S.ids[j]];if(a!==null&&a!==q.answer)ws.push({q:q.q,p:q.options[a],c:q.options[q.answer]})});
+  if(ws.length){h+='<div class="card"><h2>Ошибки в этой попытке</h2>';ws.forEach(function(w){h+='<div class="wr">'+esc(w.q)+'<br>Ваш ответ: <u>'+esc(w.p)+'</u><br>Верно: <b>'+esc(w.c)+'</b></div>'});h+='</div>'}
+  var rw=wOf(S.t).length;if(rw)h+='<button class="full" id="rv" style="margin-bottom:8px">Работа над ошибками ('+rw+')</button>';
+  h+='<div class="row"><button class="pri" id="again">'+(S.review&&rw?'Ещё раз по ошибкам':'Пройти ещё раз')+'</button><button id="hm">К тестам</button></div>';
   app.innerHTML=h;$('again').onclick=function(){S.review&&rw?review(S.t):start(S.t)};if($('rv'))$('rv').onclick=function(){review(S.t)};$('hm').onclick=home;
 }
 function upload(){
